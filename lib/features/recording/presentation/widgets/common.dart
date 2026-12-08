@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/location/tracking_models.dart';
 import '../../../../core/utils/formatters.dart';
+import '../../application/trail_controller.dart';
 
 /// Map on top, controls in a sheet at the bottom.
 class MapWithPanel extends StatelessWidget {
@@ -39,10 +41,16 @@ class MapWithPanel extends StatelessWidget {
 }
 
 class StatTile extends StatelessWidget {
-  const StatTile({super.key, required this.label, required this.value});
+  const StatTile({
+    super.key,
+    required this.label,
+    required this.value,
+    this.valueColor,
+  });
 
   final String label;
   final String value;
+  final Color? valueColor;
 
   @override
   Widget build(BuildContext context) {
@@ -55,6 +63,7 @@ class StatTile extends StatelessWidget {
             value,
             style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.w600,
+              color: valueColor,
             ),
           ),
           Text(
@@ -159,6 +168,54 @@ class Notice extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Explains a GPS problem, or that the starting point is still being found.
+/// Shows nothing when GPS is fine.
+class GpsStatusNotice extends StatelessWidget {
+  const GpsStatusNotice({
+    super.key,
+    required this.state,
+    required this.returning,
+  });
+
+  final TrailState state;
+
+  /// Wording for return navigation rather than recording.
+  final bool returning;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasStart = state.trail?.startPoint != null;
+
+    if (state.gpsTooWeak) {
+      final accuracy = state.displayFixIsApproximate
+          ? state.latestFix?.accuracy
+          : null;
+      final signal = accuracy == null
+          ? 'No GPS signal.'
+          : 'Weak GPS signal (±${accuracy.round()} m).';
+      final limit = '±${recordingAccuracyLimitMeters.round()} m';
+      final consequence = returning
+          ? 'Follow the line on the map until it improves.'
+          : hasStart
+          ? 'Nothing is recorded until it’s $limit or better.'
+          : 'Your starting point is set once it’s $limit or better.';
+      return Notice(
+        icon: Icons.gps_off,
+        tone: NoticeTone.warning,
+        text: '$signal $consequence Step outside or near a window.',
+      );
+    }
+
+    if (!returning && !hasStart) {
+      return const Notice(
+        icon: Icons.gps_fixed,
+        text: 'Getting your starting point. Stay where you are for a moment.',
+      );
+    }
+    return const SizedBox.shrink();
   }
 }
 

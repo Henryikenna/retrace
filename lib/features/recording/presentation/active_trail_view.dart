@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/location/tracking_models.dart';
 import '../../../core/maps/trail_map.dart';
 import '../../../core/utils/formatters.dart';
 import '../application/trail_controller.dart';
@@ -25,8 +26,9 @@ class ActiveTrailView extends ConsumerWidget {
       map: TrailMap(
         trail: [for (final point in state.outbound) point.position],
         start: trail.startPoint,
-        current: state.currentFix?.position,
-        currentAccuracy: state.currentFix?.accuracy,
+        current: state.displayFix?.position,
+        currentAccuracy: state.displayFix?.accuracy,
+        currentIsApproximate: state.displayFixIsApproximate,
       ),
       panel: Column(
         mainAxisSize: MainAxisSize.min,
@@ -54,17 +56,7 @@ class ActiveTrailView extends ConsumerWidget {
             ],
           ),
           const SizedBox(height: 12),
-          if (!paused && trail.startPoint == null)
-            const Notice(
-              icon: Icons.gps_fixed,
-              text: 'Getting your starting point. Stay where you are for a moment.',
-            ),
-          if (!paused && !state.locationAvailable)
-            const Notice(
-              icon: Icons.gps_off,
-              tone: NoticeTone.warning,
-              text: 'GPS signal lost. Recording continues when it returns.',
-            ),
+          if (!paused) GpsStatusNotice(state: state, returning: false),
           if (paused)
             const Notice(
               icon: Icons.pause,
@@ -80,6 +72,10 @@ class ActiveTrailView extends ConsumerWidget {
               StatTile(
                 label: 'GPS accuracy',
                 value: accuracy == null ? '–' : '±${accuracy.round()} m',
+                valueColor:
+                    accuracy != null && accuracy > recordingAccuracyLimitMeters
+                    ? theme.colorScheme.error
+                    : null,
               ),
             ],
           ),

@@ -31,7 +31,7 @@ class TrailState {
     this.outbound = const [],
     this.returnPath = const [],
     this.currentFix,
-    this.latestAccuracy,
+    this.latestFix,
     this.locationAvailable = true,
     this.progress,
     this.device,
@@ -51,8 +51,9 @@ class TrailState {
   /// The latest fix that is a trustworthy current position.
   final TrailPoint? currentFix;
 
-  /// Accuracy of the latest fix of any kind, for the GPS indicator.
-  final double? latestAccuracy;
+  /// The latest fix of any kind, including ones too inaccurate to record.
+  /// Unknown right after a reload until the next fix arrives.
+  final TrailPoint? latestFix;
   final bool locationAvailable;
 
   /// Set while returning, once a position is known.
@@ -66,13 +67,40 @@ class TrailState {
   /// Turning back needs a starting point to go back to.
   bool get canTurnBack => trail?.startPoint != null && outbound.isNotEmpty;
 
+  /// The latest fix, if it is only too inaccurate to record. Such a fix still
+  /// shows roughly where the user is.
+  TrailPoint? get _approximateFix {
+    final latest = latestFix;
+    if (latest == null || latest.rejectReason != RejectReason.lowAccuracy) {
+      return null;
+    }
+    if (currentFix != null && currentFix!.sequence > latest.sequence) {
+      return null;
+    }
+    return latest;
+  }
+
+  /// The position to show on the map: the latest fix when it is usable or
+  /// merely inaccurate, otherwise the last trustworthy one.
+  TrailPoint? get displayFix => _approximateFix ?? currentFix;
+
+  /// Whether [displayFix] is only a rough position.
+  bool get displayFixIsApproximate => _approximateFix != null;
+
+  /// GPS is too weak to record: the latest fix was too inaccurate, or the
+  /// device reports that no location is available.
+  bool get gpsTooWeak => _approximateFix != null || !locationAvailable;
+
+  /// Accuracy of the latest fix of any kind, for the GPS indicator.
+  double? get latestAccuracy => latestFix?.accuracy ?? currentFix?.accuracy;
+
   TrailState copyWith({
     TrailPhase? phase,
     Trail? trail,
     List<TrailPoint>? outbound,
     List<TrailPoint>? returnPath,
     TrailPoint? currentFix,
-    double? latestAccuracy,
+    TrailPoint? latestFix,
     bool? locationAvailable,
     ReturnProgress? progress,
     DeviceStatus? device,
@@ -84,7 +112,7 @@ class TrailState {
     outbound: outbound ?? this.outbound,
     returnPath: returnPath ?? this.returnPath,
     currentFix: currentFix ?? this.currentFix,
-    latestAccuracy: latestAccuracy ?? this.latestAccuracy,
+    latestFix: latestFix ?? this.latestFix,
     locationAvailable: locationAvailable ?? this.locationAvailable,
     progress: progress ?? this.progress,
     device: device ?? this.device,
@@ -331,9 +359,7 @@ class TrailController extends Notifier<TrailState> {
       outbound: outbound,
       returnPath: back,
       currentFix: currentFix,
-      latestAccuracy: sameTrail
-          ? previous.latestAccuracy ?? currentFix?.accuracy
-          : currentFix?.accuracy,
+      latestFix: sameTrail ? previous.latestFix : null,
       locationAvailable: !sameTrail || previous.locationAvailable,
       progress: progress,
       device: device ?? previous.device,
@@ -393,8 +419,10 @@ class TrailController extends Notifier<TrailState> {
       outbound: outbound,
       returnPath: back,
       currentFix: reliable ? point : null,
-      latestAccuracy: point.accuracy,
-      locationAvailable: true,
+      latestFix: point,
+      // Android keeps sending estimated, ever-less-accurate fixes after it
+      // loses GPS, so only a usable fix proves the signal is back.
+      locationAvailable: reliable ? true : null,
       progress: progress,
     );
   }

@@ -34,8 +34,9 @@ class ReturnView extends ConsumerWidget {
         trail: [for (final point in state.outbound) point.position],
         returnPath: [for (final point in state.returnPath) point.position],
         start: trail.startPoint,
-        current: state.currentFix?.position,
-        currentAccuracy: state.currentFix?.accuracy,
+        current: state.displayFix?.position,
+        currentAccuracy: state.displayFix?.accuracy,
+        currentIsApproximate: state.displayFixIsApproximate,
         target: arrived ? null : progress?.target,
         emphasiseTrail: true,
       ),
@@ -58,10 +59,12 @@ class ReturnView extends ConsumerWidget {
               text: 'No trail was recorded, so there is no route to follow.',
             )
           else if (progress == null)
-            const Notice(
-              icon: Icons.gps_fixed,
-              text: 'Finding your position…',
-            )
+            state.gpsTooWeak
+                ? GpsStatusNotice(state: state, returning: true)
+                : const Notice(
+                    icon: Icons.gps_fixed,
+                    text: 'Finding your position…',
+                  )
           else ...[
             if (arrived)
               Notice(
@@ -75,12 +78,7 @@ class ReturnView extends ConsumerWidget {
                 tone: NoticeTone.warning,
                 text: 'You’ve left your trail. Head back to the highlighted line.',
               ),
-            if (!state.locationAvailable)
-              const Notice(
-                icon: Icons.gps_off,
-                tone: NoticeTone.warning,
-                text: 'GPS signal lost. Follow the line on the map.',
-              ),
+            if (!arrived) GpsStatusNotice(state: state, returning: true),
             Text(
               formatDistance(arrived ? 0 : progress.remainingMeters),
               style: theme.textTheme.displaySmall?.copyWith(

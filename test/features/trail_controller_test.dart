@@ -74,6 +74,71 @@ void main() {
     expect(read().currentFix!.sequence, 1);
   });
 
+  test('shows a rough position while GPS is too weak to record', () async {
+    await settle();
+    await controller().startTrail('Gate');
+    expect(read().displayFix, isNull);
+    expect(read().gpsTooWeak, isFalse);
+
+    platform.emitFix(
+      offset(north: 3),
+      accuracy: 125,
+      accepted: false,
+      rejectReason: RejectReason.lowAccuracy,
+    );
+    var state = read();
+    expect(state.gpsTooWeak, isTrue);
+    expect(state.displayFixIsApproximate, isTrue);
+    expect(state.displayFix!.sequence, 1);
+    expect(state.latestAccuracy, 125);
+    expect(state.outbound, isEmpty);
+    expect(state.trail!.startPoint, isNull);
+
+    // A good fix ends the weak state.
+    platform.emitFix(offset(), accuracy: 8);
+    state = read();
+    expect(state.gpsTooWeak, isFalse);
+    expect(state.displayFixIsApproximate, isFalse);
+    expect(state.displayFix!.sequence, 2);
+    expect(state.trail!.startPoint, offset());
+  });
+
+  test('inaccurate estimates do not hide a lost signal', () async {
+    await settle();
+    await controller().startTrail('Gate');
+    platform.emitFix(offset(), accuracy: 8);
+    platform.emit(
+      AvailabilityEvent(trailId: platform.trailId!, available: false),
+    );
+    expect(read().gpsTooWeak, isTrue);
+
+    // Android keeps estimating after losing GPS; that isn't recovery.
+    platform.emitFix(
+      offset(),
+      accuracy: 80,
+      accepted: false,
+      rejectReason: RejectReason.lowAccuracy,
+    );
+    expect(read().locationAvailable, isFalse);
+
+    platform.emitFix(offset(north: 10), accuracy: 8);
+    expect(read().locationAvailable, isTrue);
+    expect(read().gpsTooWeak, isFalse);
+  });
+
+  test('a rejected jump is not shown as the position', () async {
+    await settle();
+    await controller().startTrail('Gate');
+    platform.emitFix(offset(), accuracy: 8);
+    platform.emitFix(
+      offset(north: 400),
+      accepted: false,
+      rejectReason: RejectReason.jump,
+    );
+    expect(read().displayFix!.sequence, 1);
+    expect(read().displayFixIsApproximate, isFalse);
+  });
+
   test('guides the user back and detects arrival', () async {
     await settle();
     await controller().startTrail('Gate');

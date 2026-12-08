@@ -19,6 +19,7 @@ class TrailMap extends StatefulWidget {
     this.start,
     this.current,
     this.currentAccuracy,
+    this.currentIsApproximate = false,
     this.target,
     this.emphasiseTrail = false,
     this.showWholeTrail = false,
@@ -34,6 +35,10 @@ class TrailMap extends StatefulWidget {
 
   /// Accuracy radius of [current], in metres.
   final double? currentAccuracy;
+
+  /// [current] is only a rough position (GPS too weak to record); it is
+  /// drawn in grey.
+  final bool currentIsApproximate;
 
   /// Where the user should head next.
   final GeoPoint? target;
@@ -112,7 +117,9 @@ class _TrailMapState extends State<TrailMap> {
     if (focus == null) return const _WaitingForGps();
 
     final scheme = Theme.of(context).colorScheme;
-    const currentColor = Color(0xFF1A73E8);
+    final currentColor = widget.currentIsApproximate
+        ? const Color(0xFF757575)
+        : const Color(0xFF1A73E8);
     final current = widget.current;
     final accuracy = widget.currentAccuracy;
 
@@ -196,7 +203,7 @@ class _TrailMapState extends State<TrailMap> {
                     point: _latLng(current),
                     width: 22,
                     height: 22,
-                    child: const _Dot(color: currentColor, size: 22),
+                    child: _Dot(color: currentColor, size: 22),
                   ),
               ],
             ),

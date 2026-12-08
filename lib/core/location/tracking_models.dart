@@ -1,5 +1,9 @@
 import '../geo/geo_point.dart';
 
+/// Fixes less accurate than this are not recorded. Mirrors
+/// `PointFilter.Config.maxAccuracyMeters` on Android.
+const recordingAccuracyLimitMeters = 25.0;
+
 /// Why the recording engine rejected a fix. Mirrors `PointFilter` on Android.
 abstract final class RejectReason {
   static const noAccuracy = 'no_accuracy';
