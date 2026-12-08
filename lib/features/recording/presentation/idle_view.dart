@@ -1,0 +1,104 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/location/tracking_models.dart';
+import '../application/trail_controller.dart';
+import 'widgets/common.dart';
+
+/// Home: name the starting point and start a trail.
+class IdleView extends ConsumerStatefulWidget {
+  const IdleView({super.key, required this.state});
+
+  final TrailState state;
+
+  @override
+  ConsumerState<IdleView> createState() => _IdleViewState();
+}
+
+class _IdleViewState extends ConsumerState<IdleView> {
+  final _nameController = TextEditingController();
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    super.dispose();
+  }
+
+  void _start() {
+    FocusScope.of(context).unfocus();
+    ref.read(trailControllerProvider.notifier).startTrail(_nameController.text);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final controller = ref.read(trailControllerProvider.notifier);
+    final device = widget.state.device;
+    final busy = widget.state.busy;
+
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+        children: [
+          Icon(Icons.route, size: 56, color: theme.colorScheme.primary),
+          const SizedBox(height: 16),
+          Text(
+            'Retrace',
+            style: theme.textTheme.headlineLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Never lose your way back.',
+            style: theme.textTheme.titleMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            'Start a trail where you are now, put your phone away and explore. '
+            'When you’re done, Retrace guides you back the way you came.',
+            style: theme.textTheme.bodyLarge,
+          ),
+          const SizedBox(height: 32),
+          TextField(
+            controller: _nameController,
+            enabled: !busy,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.done,
+            onSubmitted: (_) => _start(),
+            decoration: const InputDecoration(
+              labelText: 'Name this spot (optional)',
+              hintText: 'Where my friends are waiting',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (device != null && !device.locationEnabled)
+            Notice(
+              icon: Icons.location_off,
+              tone: NoticeTone.warning,
+              text: 'Location is turned off.',
+              actionLabel: 'Turn on',
+              onAction: controller.openLocationSettings,
+            ),
+          if (device?.permission == LocationPermissionState.permanentlyDenied ||
+              device?.permission == LocationPermissionState.approximate)
+            Notice(
+              icon: Icons.warning_amber,
+              tone: NoticeTone.warning,
+              text: 'Allow precise location for Retrace in Settings.',
+              actionLabel: 'Settings',
+              onAction: controller.openAppSettings,
+            ),
+          PrimaryButton(
+            label: 'Start trail',
+            icon: Icons.play_arrow,
+            onPressed: busy ? null : _start,
+          ),
+        ],
+      ),
+    );
+  }
+}
