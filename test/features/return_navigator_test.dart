@@ -86,6 +86,24 @@ void main() {
     expect(jitter.arrived, isTrue);
   });
 
+  test('allows for GPS accuracy when detecting arrival', () {
+    final navigator = ReturnNavigator(outbound);
+    navigator.update(offset(north: 30), accuracy: 5);
+
+    // 20 m away: outside 15 m, but within 15 + 6 = 21 m.
+    final precise = navigator.update(offset(north: 20));
+    expect(precise.arrived, isFalse);
+    final allowed = navigator.update(offset(north: 20), accuracy: 6);
+    expect(allowed.arrived, isTrue);
+  });
+
+  test('caps the accuracy allowance for arrival', () {
+    final navigator = ReturnNavigator(outbound);
+    // 50 m away with 100 m accuracy: the radius is 15 + 30 = 45 m at most.
+    expect(navigator.update(offset(north: 50), accuracy: 100).arrived, isFalse);
+    expect(navigator.update(offset(north: 44), accuracy: 100).arrived, isTrue);
+  });
+
   test('works with a single recorded point', () {
     final navigator = ReturnNavigator([offset()]);
     final away = navigator.update(offset(east: 40));
@@ -93,7 +111,8 @@ void main() {
     expect(away.arrived, isFalse);
     expect(away.bearingToTargetDegrees, closeTo(270, 0.1));
 
-    expect(navigator.update(offset(east: 10)).arrived, isTrue);
+    expect(navigator.update(offset(east: 20)).arrived, isFalse);
+    expect(navigator.update(offset(east: 20), accuracy: 6).arrived, isTrue);
   });
 
   test('takes the shortcut where the trail crosses itself', () {

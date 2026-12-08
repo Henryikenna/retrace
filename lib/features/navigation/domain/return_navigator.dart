@@ -13,14 +13,15 @@ class ReturnNavigatorConfig {
     this.tieToleranceMeters = 1,
   });
 
-  /// Within this distance of the starting point the user has arrived.
+  /// Base distance from the starting point within which the user has arrived.
   final double arrivalRadiusMeters;
 
   /// Base distance from the trail beyond which the user may be off it.
   final double offTrailMeters;
 
-  /// A fix's accuracy radius is added to [offTrailMeters], up to this cap,
-  /// so poor GPS doesn't trigger false off-trail warnings.
+  /// A fix's accuracy radius is added to [arrivalRadiusMeters] and
+  /// [offTrailMeters], up to this cap, so GPS error neither hides an arrival
+  /// nor triggers false off-trail warnings.
   final double maxAccuracyAllowanceMeters;
 
   /// Consecutive far-away fixes needed before showing "off trail", so a single
@@ -114,8 +115,14 @@ class ReturnNavigator {
   double get totalMeters => _cumulative.last;
 
   ReturnProgress update(GeoPoint position, {double? accuracy}) {
+    final allowance = (accuracy ?? 0.0).clamp(
+      0.0,
+      config.maxAccuracyAllowanceMeters,
+    );
     final distanceToStart = distanceMeters(position, start);
-    if (distanceToStart <= config.arrivalRadiusMeters) _arrived = true;
+    if (distanceToStart <= config.arrivalRadiusMeters + allowance) {
+      _arrived = true;
+    }
 
     if (route.length == 1) {
       return ReturnProgress(
@@ -158,10 +165,6 @@ class ReturnNavigator {
     final bestIndex = firstSearched + bestOffset;
     final best = projections[bestOffset];
 
-    final allowance = (accuracy ?? 0.0).clamp(
-      0.0,
-      config.maxAccuracyAllowanceMeters,
-    );
     final isFar = nearestDistance > config.offTrailMeters + allowance;
     _farCount = isFar ? _farCount + 1 : 0;
     final offTrail = _farCount >= config.offTrailConfirmations;
