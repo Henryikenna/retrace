@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/location/tracking_models.dart';
 import '../../../core/maps/trail_map.dart';
 import '../../../core/utils/formatters.dart';
+import '../../landmarks/presentation/landmark_widgets.dart';
 import '../application/trail_controller.dart';
 import 'widgets/common.dart';
 
@@ -29,6 +30,7 @@ class ActiveTrailView extends ConsumerWidget {
         current: state.displayFix?.position,
         currentAccuracy: state.displayFix?.accuracy,
         currentIsApproximate: state.displayFixIsApproximate,
+        landmarks: mapLandmarks(context, ref, state, canDelete: true),
       ),
       panel: Column(
         mainAxisSize: MainAxisSize.min,
@@ -93,6 +95,8 @@ class ActiveTrailView extends ConsumerWidget {
             icon: Icons.u_turn_left,
             onPressed: busy || !state.canTurnBack ? null : controller.turnBack,
           ),
+          const SizedBox(height: 8),
+          AddLandmarkButton(state: state),
           const SizedBox(height: 8),
           Row(
             children: [

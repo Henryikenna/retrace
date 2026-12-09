@@ -48,6 +48,30 @@ data class PointRow(
     )
 }
 
+/** A spot the user marked on a trail, such as "Blue gate". */
+data class LandmarkRow(
+    val id: String,
+    val trailId: String,
+    /** 1, 2, 3… per trail, in the order they were added; never reused while higher ones exist. */
+    val number: Int,
+    val note: String?,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracy: Double?,
+    val createdAt: Long,
+) {
+    fun toMap(): Map<String, Any?> = mapOf(
+        "id" to id,
+        "trailId" to trailId,
+        "number" to number,
+        "note" to note,
+        "latitude" to latitude,
+        "longitude" to longitude,
+        "accuracy" to accuracy,
+        "createdAt" to createdAt,
+    )
+}
+
 /**
  * The single owner of Retrace's local database.
  *
@@ -106,10 +130,33 @@ class TrailDatabase private constructor(context: Context) :
                 "ON trail_points(trail_id, sequence_number)",
         )
         db.execSQL("CREATE INDEX idx_trails_status ON trails(status)")
+        createLandmarksTable(db)
     }
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        // Version 1 is the first schema. Add migrations here when it changes.
+        // Runs inside a transaction. Each step upgrades one version.
+        if (oldVersion < 2) createLandmarksTable(db)
+    }
+
+    /** Added in version 2. */
+    private fun createLandmarksTable(db: SQLiteDatabase) {
+        db.execSQL(
+            """
+            CREATE TABLE landmarks (
+                id TEXT PRIMARY KEY NOT NULL,
+                trail_id TEXT NOT NULL REFERENCES trails(id) ON DELETE CASCADE,
+                number INTEGER NOT NULL,
+                note TEXT,
+                latitude REAL NOT NULL,
+                longitude REAL NOT NULL,
+                accuracy REAL,
+                created_at INTEGER NOT NULL
+            )
+            """.trimIndent(),
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX idx_landmarks_trail_number ON landmarks(trail_id, number)",
+        )
     }
 
     fun createTrail(id: String, name: String, now: Long) {
@@ -256,6 +303,49 @@ class TrailDatabase private constructor(context: Context) :
         }
     }
 
+    /** Stores a landmark, numbering it after the trail's highest one. */
+    fun addLandmark(
+        id: String,
+        trailId: String,
+        note: String?,
+        latitude: Double,
+        longitude: Double,
+        accuracy: Double?,
+        now: Long,
+    ): LandmarkRow = writableDatabase.transaction {
+        val number = rawQuery(
+            "SELECT COALESCE(MAX(number), 0) + 1 FROM landmarks WHERE trail_id = ?",
+            arrayOf(trailId),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 1 }
+        val row = LandmarkRow(id, trailId, number, note, latitude, longitude, accuracy, now)
+        val values = ContentValues().apply {
+            put("id", row.id)
+            put("trail_id", row.trailId)
+            put("number", row.number)
+            put("note", row.note)
+            put("latitude", row.latitude)
+            put("longitude", row.longitude)
+            putNullable("accuracy", row.accuracy)
+            put("created_at", row.createdAt)
+        }
+        insertOrThrow("landmarks", null, values)
+        row
+    }
+
+    /** @return whether a landmark was deleted. */
+    fun deleteLandmark(trailId: String, id: String): Boolean =
+        writableDatabase.delete("landmarks", "id = ? AND trail_id = ?", arrayOf(id, trailId)) > 0
+
+    fun getLandmarks(trailId: String): List<LandmarkRow> =
+        readableDatabase.query(
+            "landmarks", LANDMARK_COLUMNS, "trail_id = ?", arrayOf(trailId),
+            null, null, "number ASC",
+        ).use { cursor ->
+            val landmarks = ArrayList<LandmarkRow>(cursor.count)
+            while (cursor.moveToNext()) landmarks.add(cursor.toLandmark())
+            landmarks
+        }
+
     /** A trail plus point counts, in the shape the Flutter side expects. */
     fun trailSnapshot(id: String): Map<String, Any?>? {
         val trail = getTrail(id) ?: return null
@@ -321,6 +411,17 @@ class TrailDatabase private constructor(context: Context) :
         rejectReason = if (isNull(10)) null else getString(10),
     )
 
+    private fun Cursor.toLandmark() = LandmarkRow(
+        id = getString(0),
+        trailId = getString(1),
+        number = getInt(2),
+        note = if (isNull(3)) null else getString(3),
+        latitude = getDouble(4),
+        longitude = getDouble(5),
+        accuracy = doubleOrNull(6),
+        createdAt = getLong(7),
+    )
+
     private fun Cursor.longOrNull(index: Int): Long? = if (isNull(index)) null else getLong(index)
 
     private fun Cursor.doubleOrNull(index: Int): Double? = if (isNull(index)) null else getDouble(index)
@@ -331,13 +432,13 @@ class TrailDatabase private constructor(context: Context) :
 
     companion object {
         const val DATABASE_NAME = "retrace.db"
-        const val DATABASE_VERSION = 1
+        const val DATABASE_VERSION = 2
 
         const val STATUS_RECORDING = "recording"
         const val STATUS_PAUSED = "paused"
         const val STATUS_COMPLETED = "completed"
 
-        // Column order is relied on by toTrail() / toPoint().
+        // Column order is relied on by toTrail() / toPoint() / toLandmark().
         private val TRAIL_COLUMNS = arrayOf(
             "id", "name", "status", "started_at", "ended_at", "start_latitude",
             "start_longitude", "distance_meters", "return_started_at", "return_from_sequence",
@@ -345,6 +446,9 @@ class TrailDatabase private constructor(context: Context) :
         private val POINT_COLUMNS = arrayOf(
             "id", "trail_id", "sequence_number", "latitude", "longitude", "accuracy",
             "speed", "bearing", "recorded_at", "accepted", "reject_reason",
+        )
+        private val LANDMARK_COLUMNS = arrayOf(
+            "id", "trail_id", "number", "note", "latitude", "longitude", "accuracy", "created_at",
         )
 
         @Volatile

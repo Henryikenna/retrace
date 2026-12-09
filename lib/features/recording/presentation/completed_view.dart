@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/maps/trail_map.dart';
 import '../../../core/utils/formatters.dart';
+import '../../landmarks/presentation/landmark_widgets.dart';
 import '../application/trail_controller.dart';
 import 'widgets/common.dart';
 
@@ -25,6 +26,7 @@ class CompletedView extends ConsumerWidget {
         trail: [for (final point in state.outbound) point.position],
         returnPath: [for (final point in state.returnPath) point.position],
         start: trail.startPoint,
+        landmarks: mapLandmarks(context, ref, state, canDelete: false),
         showWholeTrail: true,
       ),
       panel: Column(

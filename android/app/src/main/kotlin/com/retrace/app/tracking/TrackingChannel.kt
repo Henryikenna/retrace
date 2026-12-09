@@ -140,6 +140,28 @@ class TrackingChannel(
                 val trailId = call.trailId()
                 background(result) { ensureTracking(trailId) }
             }
+            "getLandmarks" -> {
+                val trailId = call.trailId()
+                background(result) { database.getLandmarks(trailId).map { it.toMap() } }
+            }
+            "addLandmark" -> {
+                val trailId = call.trailId()
+                val note = call.argument<String>("note")?.trim()?.ifEmpty { null }
+                val latitude = call.argument<Double>("latitude")
+                val longitude = call.argument<Double>("longitude")
+                val accuracy = call.argument<Double>("accuracy")
+                background(result) { addLandmark(trailId, note, latitude, longitude, accuracy) }
+            }
+            "deleteLandmark" -> {
+                val trailId = call.trailId()
+                val landmarkId = call.argument<String>("landmarkId")
+                    ?: throw IllegalArgumentException("landmarkId is required")
+                background(result) {
+                    requireActiveTrail(trailId)
+                    database.deleteLandmark(trailId, landmarkId)
+                    null
+                }
+            }
             else -> result.notImplemented()
         }
     }
@@ -214,6 +236,33 @@ class TrackingChannel(
             }
         }
         return snapshot(trailId)
+    }
+
+    /** The position comes from Flutter: the fix the user saw when they tapped. */
+    private fun addLandmark(
+        trailId: String,
+        note: String?,
+        latitude: Double?,
+        longitude: Double?,
+        accuracy: Double?,
+    ): Map<String, Any?> {
+        requireActiveTrail(trailId)
+        if (latitude == null || longitude == null ||
+            !latitude.isFinite() || !longitude.isFinite() ||
+            latitude !in -90.0..90.0 || longitude !in -180.0..180.0
+        ) {
+            throw TrackingException("invalid_position", "That position isn't valid. Try again.")
+        }
+        val validAccuracy = accuracy?.takeIf { it.isFinite() && it >= 0 }
+        return database.addLandmark(
+            id = UUID.randomUUID().toString(),
+            trailId = trailId,
+            note = note,
+            latitude = latitude,
+            longitude = longitude,
+            accuracy = validAccuracy,
+            now = System.currentTimeMillis(),
+        ).toMap()
     }
 
     /** Sets the trail to recording and starts the service; reverts on failure. */

@@ -4,6 +4,23 @@ import 'package:material_ui/material_ui.dart';
 
 import '../geo/geo_point.dart';
 
+/// A labelled pin on the map.
+class TrailMapLandmark {
+  const TrailMapLandmark({
+    required this.position,
+    required this.label,
+    this.roughRadiusMeters,
+    this.onTap,
+  });
+
+  final GeoPoint position;
+  final String label;
+
+  /// Set when the position is rough: drawn as a circle around the pin.
+  final double? roughRadiusMeters;
+  final VoidCallback? onTap;
+}
+
 /// The app's only map widget. Everything map-provider-specific stays in this
 /// file, so the provider can be swapped without touching recording or
 /// navigation code.
@@ -21,6 +38,7 @@ class TrailMap extends StatefulWidget {
     this.currentAccuracy,
     this.currentIsApproximate = false,
     this.target,
+    this.landmarks = const [],
     this.emphasiseTrail = false,
     this.showWholeTrail = false,
   });
@@ -42,6 +60,8 @@ class TrailMap extends StatefulWidget {
 
   /// Where the user should head next.
   final GeoPoint? target;
+
+  final List<TrailMapLandmark> landmarks;
 
   /// Draw the trail boldly, as the route to follow.
   final bool emphasiseTrail;
@@ -71,6 +91,7 @@ class _TrailMapState extends State<TrailMap> {
     for (final point in widget.returnPath) _latLng(point),
     if (widget.start != null) _latLng(widget.start!),
     if (widget.current != null) _latLng(widget.current!),
+    for (final landmark in widget.landmarks) _latLng(landmark.position),
   ];
 
   CameraFit? _wholeTrailFit() {
@@ -168,9 +189,19 @@ class _TrailMapState extends State<TrailMap> {
                   ),
               ],
             ),
-            if (current != null && accuracy != null && accuracy > 0)
-              CircleLayer(
-                circles: [
+            CircleLayer(
+              circles: [
+                for (final landmark in widget.landmarks)
+                  if ((landmark.roughRadiusMeters ?? 0) > 0)
+                    CircleMarker(
+                      point: _latLng(landmark.position),
+                      radius: landmark.roughRadiusMeters!,
+                      useRadiusInMeter: true,
+                      color: landmarkPinColor.withValues(alpha: 0.10),
+                      borderColor: landmarkPinColor.withValues(alpha: 0.5),
+                      borderStrokeWidth: 1,
+                    ),
+                if (current != null && accuracy != null && accuracy > 0)
                   CircleMarker(
                     point: _latLng(current),
                     radius: accuracy,
@@ -179,10 +210,18 @@ class _TrailMapState extends State<TrailMap> {
                     borderColor: currentColor.withValues(alpha: 0.4),
                     borderStrokeWidth: 1,
                   ),
-                ],
-              ),
+              ],
+            ),
             MarkerLayer(
               markers: [
+                for (final landmark in widget.landmarks)
+                  Marker(
+                    point: _latLng(landmark.position),
+                    width: _LandmarkPin.width,
+                    height: _LandmarkPin.height,
+                    alignment: Alignment.topCenter,
+                    child: _LandmarkPin(landmark: landmark),
+                  ),
                 if (widget.start != null)
                   Marker(
                     point: _latLng(widget.start!),
@@ -223,6 +262,66 @@ class _TrailMapState extends State<TrailMap> {
             ),
           ),
       ],
+    );
+  }
+}
+
+const landmarkPinColor = Color(0xFFE65100);
+
+/// A pin with its label above it; the pin's tip marks the spot.
+class _LandmarkPin extends StatelessWidget {
+  const _LandmarkPin({required this.landmark});
+
+  static const width = 160.0;
+  // Fits the label at the largest text scale allowed below.
+  static const height = 72.0;
+  static const _iconSize = 34.0;
+
+  final TrailMapLandmark landmark;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Align(
+      alignment: Alignment.bottomCenter,
+      child: Semantics(
+        button: landmark.onTap != null,
+        label: 'Landmark: ${landmark.label}',
+        excludeSemantics: true,
+        child: GestureDetector(
+          onTap: landmark.onTap,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                constraints: const BoxConstraints(maxWidth: width),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: landmarkPinColor),
+                  boxShadow: const [
+                    BoxShadow(color: Colors.black26, blurRadius: 3),
+                  ],
+                ),
+                child: MediaQuery.withClampedTextScaling(
+                  maxScaleFactor: 1.5,
+                  child: Text(
+                    landmark.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: Colors.black87,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+              const Icon(Icons.place, size: _iconSize, color: landmarkPinColor),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

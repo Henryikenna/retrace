@@ -27,6 +27,7 @@ void main() {
     final navigator = ReturnNavigator(outbound);
     navigator.update(offset(north: 100));
     final progress = navigator.update(offset(north: 45, east: 3), accuracy: 5);
+    expect(progress.alongMeters, closeTo(55, 0.05));
     expect(progress.remainingMeters, closeTo(45, 0.05));
     expect(progress.distanceFromTrailMeters, closeTo(3, 0.05));
     expect(progress.completedFraction, closeTo(0.55, 0.001));
@@ -149,5 +150,36 @@ void main() {
     navigator.update(offset(north: 80));
     final atJunction = navigator.update(offset(north: 40));
     expect(atJunction.remainingMeters, closeTo(40, 0.05));
+  });
+
+  test('locates points along the whole route back', () {
+    final navigator = ReturnNavigator(outbound);
+    // Progress doesn't limit where other points are placed.
+    navigator.update(offset(north: 20));
+    expect(navigator.alongMeters(offset(north: 100)), closeTo(0, 0.05));
+    expect(navigator.alongMeters(offset(north: 70, east: 8)), closeTo(30, 0.05));
+    expect(navigator.alongMeters(offset()), closeTo(100, 0.05));
+    // Beyond the start, it is placed at the start.
+    expect(navigator.alongMeters(offset(north: -30)), closeTo(100, 0.05));
+  });
+
+  test('locates a point at a crossing on the later pass', () {
+    final loop = <GeoPoint>[
+      offset(),
+      offset(north: 50),
+      offset(north: 50, east: 25),
+      offset(north: 25, east: 25),
+      offset(north: 25, east: -25),
+    ];
+    final navigator = ReturnNavigator(loop);
+    // The crossing at 25 m north is passed after 25 m and again after 125 m
+    // going back; it counts as the later one, like the route guidance.
+    expect(navigator.alongMeters(offset(north: 25)), closeTo(125, 0.05));
+  });
+
+  test('locates everything at 0 on a single-point route', () {
+    final navigator = ReturnNavigator([offset()]);
+    expect(navigator.alongMeters(offset(east: 40)), 0);
+    expect(navigator.update(offset(east: 40)).alongMeters, 0);
   });
 }

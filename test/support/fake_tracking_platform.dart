@@ -238,6 +238,50 @@ class FakeTrackingPlatform implements TrackingPlatform {
     calls.add('ensureTracking');
     return _snapshot(_require(trailId));
   }
+
+  @override
+  Future<List<Landmark>> getLandmarks(String trailId) async {
+    calls.add('getLandmarks');
+    return List.of(_require(trailId).landmarks);
+  }
+
+  @override
+  Future<Landmark> addLandmark(
+    String trailId, {
+    required String note,
+    required GeoPoint position,
+    double? accuracy,
+  }) async {
+    calls.add('addLandmark');
+    final trail = _requireActive(trailId);
+    final number = trail.landmarks.fold(0, (n, l) => math.max(n, l.number)) + 1;
+    final landmark = Landmark(
+      id: 'l${_nextId++}',
+      trailId: trailId,
+      number: number,
+      note: note.trim().isEmpty ? null : note.trim(),
+      latitude: position.latitude,
+      longitude: position.longitude,
+      accuracy: accuracy,
+      createdAt: DateTime(2026, 12, 8, 12, 10),
+    );
+    trail.landmarks.add(landmark);
+    return landmark;
+  }
+
+  @override
+  Future<void> deleteLandmark(String trailId, String landmarkId) async {
+    calls.add('deleteLandmark');
+    _requireActive(trailId).landmarks.removeWhere((l) => l.id == landmarkId);
+  }
+
+  _FakeTrail _requireActive(String trailId) {
+    final trail = _require(trailId);
+    if (trail.status == TrailStatus.completed) {
+      throw const TrackingException('trail_completed', 'Already ended');
+    }
+    return trail;
+  }
 }
 
 class _FakeTrail {
@@ -250,4 +294,5 @@ class _FakeTrail {
   double distance = 0;
   int? returnFromSequence;
   final points = <TrailPoint>[];
+  final landmarks = <Landmark>[];
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import '../geo/geo_point.dart';
 import 'tracking_models.dart';
 
 /// The recording engine. On Android it is a native foreground service that
@@ -42,6 +43,19 @@ abstract class TrackingPlatform {
 
   /// Restarts recording if the app was killed while a trail was recording.
   Future<Trail> ensureTracking(String trailId);
+
+  /// The trail's landmarks, in the order they were added.
+  Future<List<Landmark>> getLandmarks(String trailId);
+
+  /// Marks a spot on an active trail. An empty [note] is stored as none.
+  Future<Landmark> addLandmark(
+    String trailId, {
+    required String note,
+    required GeoPoint position,
+    double? accuracy,
+  });
+
+  Future<void> deleteLandmark(String trailId, String landmarkId);
 }
 
 class MethodChannelTrackingPlatform implements TrackingPlatform {
@@ -129,6 +143,40 @@ class MethodChannelTrackingPlatform implements TrackingPlatform {
   @override
   Future<Trail> ensureTracking(String trailId) =>
       _trailCall('ensureTracking', {'trailId': trailId});
+
+  @override
+  Future<List<Landmark>> getLandmarks(String trailId) async {
+    final list = await _invoke<List<Object?>>('getLandmarks', {
+      'trailId': trailId,
+    });
+    return [
+      for (final item in list ?? const <Object?>[])
+        Landmark.fromMap(item! as Map<Object?, Object?>),
+    ];
+  }
+
+  @override
+  Future<Landmark> addLandmark(
+    String trailId, {
+    required String note,
+    required GeoPoint position,
+    double? accuracy,
+  }) async => Landmark.fromMap(
+    await _invokeMap('addLandmark', {
+      'trailId': trailId,
+      'note': note,
+      'latitude': position.latitude,
+      'longitude': position.longitude,
+      'accuracy': accuracy,
+    }),
+  );
+
+  @override
+  Future<void> deleteLandmark(String trailId, String landmarkId) =>
+      _invoke<void>('deleteLandmark', {
+        'trailId': trailId,
+        'landmarkId': landmarkId,
+      });
 
   Future<Trail> _trailCall(String method, Map<String, Object?> arguments) async =>
       Trail.fromMap(await _invokeMap(method, arguments));

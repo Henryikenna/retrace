@@ -152,6 +152,59 @@ class Trail {
       value == null ? null : DateTime.fromMillisecondsSinceEpoch(value as int);
 }
 
+/// Longest landmark note the app lets the user type, so it fits on the map.
+const landmarkNoteMaxLength = 40;
+
+/// A spot the user marked on a trail, such as "Blue gate".
+class Landmark {
+  const Landmark({
+    required this.id,
+    required this.trailId,
+    required this.number,
+    required this.latitude,
+    required this.longitude,
+    required this.createdAt,
+    this.note,
+    this.accuracy,
+  });
+
+  factory Landmark.fromMap(Map<Object?, Object?> map) => Landmark(
+    id: map['id']! as String,
+    trailId: map['trailId']! as String,
+    number: map['number']! as int,
+    note: map['note'] as String?,
+    latitude: (map['latitude']! as num).toDouble(),
+    longitude: (map['longitude']! as num).toDouble(),
+    accuracy: (map['accuracy'] as num?)?.toDouble(),
+    createdAt: DateTime.fromMillisecondsSinceEpoch(map['createdAt']! as int),
+  );
+
+  final String id;
+  final String trailId;
+
+  /// 1, 2, 3… in the order the trail's landmarks were added.
+  final int number;
+
+  /// What the user typed, or null if they left it empty.
+  final String? note;
+  final double latitude;
+  final double longitude;
+
+  /// Accuracy radius in metres of the fix the landmark was placed at.
+  final double? accuracy;
+  final DateTime createdAt;
+
+  GeoPoint get position => GeoPoint(latitude, longitude);
+
+  String get label {
+    final text = note?.trim() ?? '';
+    return text.isEmpty ? 'Landmark $number' : text;
+  }
+
+  /// Placed while GPS was too weak to record, so it may be well off.
+  bool get isRough => (accuracy ?? 0) > recordingAccuracyLimitMeters;
+}
+
 enum LocationPermissionState { granted, approximate, denied, permanentlyDenied }
 
 class DeviceStatus {

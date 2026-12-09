@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/location/tracking_models.dart';
 import '../../../core/location/tracking_platform.dart';
+import '../../landmarks/domain/upcoming_landmark.dart';
 import '../../navigation/domain/return_navigator.dart';
 
 final trackingPlatformProvider = Provider<TrackingPlatform>(
@@ -32,12 +33,18 @@ class TrailState {
     this.returnPath = const [],
     this.currentFix,
     this.latestFix,
+    this.latestFixAt,
     this.locationAvailable = true,
     this.progress,
+    this.landmarks = const [],
+    this.landmarksOnRoute = const [],
     this.device,
     this.busy = false,
     this.message,
   });
+
+  /// How old the latest fix may be for a landmark to be placed at it.
+  static const landmarkFixMaxAge = Duration(seconds: 30);
 
   final TrailPhase phase;
   final Trail? trail;
@@ -54,10 +61,20 @@ class TrailState {
   /// The latest fix of any kind, including ones too inaccurate to record.
   /// Unknown right after a reload until the next fix arrives.
   final TrailPoint? latestFix;
+
+  /// When [latestFix] reached the app.
+  final DateTime? latestFixAt;
   final bool locationAvailable;
 
   /// Set while returning, once a position is known.
   final ReturnProgress? progress;
+
+  /// The trail's landmarks, in the order they were added.
+  final List<Landmark> landmarks;
+
+  /// While returning: [landmarks] placed on the route back, in the order
+  /// they will be passed.
+  final List<LandmarkOnRoute> landmarksOnRoute;
   final DeviceStatus? device;
 
   /// A command is in flight; buttons are disabled.
@@ -94,6 +111,36 @@ class TrailState {
   /// Accuracy of the latest fix of any kind, for the GPS indicator.
   double? get latestAccuracy => latestFix?.accuracy ?? currentFix?.accuracy;
 
+  /// Where a landmark added at [now] goes: the latest fix, even one too
+  /// inaccurate to record, while recording is running. Null when there is no
+  /// recent fix to place it at.
+  TrailPoint? landmarkFixAt(DateTime now) {
+    final trail = this.trail;
+    final latest = latestFix;
+    final receivedAt = latestFixAt;
+    if (trail == null ||
+        trail.status != TrailStatus.recording ||
+        latest == null ||
+        receivedAt == null) {
+      return null;
+    }
+    // After a reload, newer fixes may exist than the one received live.
+    if (latest.sequence != trail.lastSequence) return null;
+    if (now.difference(receivedAt) > landmarkFixMaxAge) return null;
+    if (latest.isReliablePosition ||
+        latest.rejectReason == RejectReason.lowAccuracy) {
+      return latest;
+    }
+    return null;
+  }
+
+  /// While returning, the next landmark on the way back.
+  UpcomingLandmark? get upcomingLandmark {
+    final progress = this.progress;
+    if (progress == null || progress.arrived) return null;
+    return findUpcomingLandmark(landmarksOnRoute, progress.alongMeters);
+  }
+
   TrailState copyWith({
     TrailPhase? phase,
     Trail? trail,
@@ -101,8 +148,11 @@ class TrailState {
     List<TrailPoint>? returnPath,
     TrailPoint? currentFix,
     TrailPoint? latestFix,
+    DateTime? latestFixAt,
     bool? locationAvailable,
     ReturnProgress? progress,
+    List<Landmark>? landmarks,
+    List<LandmarkOnRoute>? landmarksOnRoute,
     DeviceStatus? device,
     bool? busy,
     UiMessage? message,
@@ -113,8 +163,11 @@ class TrailState {
     returnPath: returnPath ?? this.returnPath,
     currentFix: currentFix ?? this.currentFix,
     latestFix: latestFix ?? this.latestFix,
+    latestFixAt: latestFixAt ?? this.latestFixAt,
     locationAvailable: locationAvailable ?? this.locationAvailable,
     progress: progress ?? this.progress,
+    landmarks: landmarks ?? this.landmarks,
+    landmarksOnRoute: landmarksOnRoute ?? this.landmarksOnRoute,
     device: device ?? this.device,
     busy: busy ?? this.busy,
     message: message ?? this.message,
@@ -199,6 +252,54 @@ class TrailController extends Notifier<TrailState> {
 
   Future<void> endTrail() => _run(_platform.stopTrail);
 
+  /// Marks a spot at [fix]: the position shown when the user tapped
+  /// "Add landmark", even if they took a while to type the [note].
+  Future<void> addLandmark(TrailPoint fix, String note) => _landmarkCall(
+    (trailId) => _platform.addLandmark(
+      trailId,
+      note: note.trim(),
+      position: fix.position,
+      accuracy: fix.accuracy,
+    ),
+    done: 'Landmark added.',
+  );
+
+  Future<void> deleteLandmark(String landmarkId) => _landmarkCall(
+    (trailId) => _platform.deleteLandmark(trailId, landmarkId),
+    done: 'Landmark deleted.',
+  );
+
+  Future<void> _landmarkCall(
+    Future<void> Function(String trailId) action, {
+    required String done,
+  }) async {
+    final trail = state.trail;
+    if (trail == null || state.busy) return;
+    state = state.copyWith(busy: true);
+    try {
+      await action(trail.id);
+      final landmarks = await _platform.getLandmarks(trail.id);
+      if (!ref.mounted) return;
+      state = state.trail?.id == trail.id
+          ? state.copyWith(
+              busy: false,
+              landmarks: landmarks,
+              landmarksOnRoute: _placeOnRoute(landmarks),
+              message: UiMessage(done),
+            )
+          : state.copyWith(busy: false);
+      // A reload that started before this change would restore the old list.
+      if (_refreshing) _refreshQueued = true;
+    } on TrackingException catch (e) {
+      _fail(e);
+    }
+  }
+
+  List<LandmarkOnRoute> _placeOnRoute(List<Landmark> landmarks) {
+    final navigator = _navigator;
+    return navigator == null ? const [] : placeLandmarks(navigator, landmarks);
+  }
+
   /// Close the summary of a finished trail.
   void dismissCompleted() {
     if (state.phase != TrailPhase.completed) return;
@@ -230,8 +331,9 @@ class TrailController extends Notifier<TrailState> {
       if (needsTracking && await _ensureReadyToTrack() == null) return;
       final updated = await action(trail.id);
       final points = await _platform.getPoints(updated.id);
+      final landmarks = await _platform.getLandmarks(updated.id);
       if (!ref.mounted) return;
-      _applySnapshot(updated, points);
+      _applySnapshot(updated, points, landmarks);
     } on TrackingException catch (e) {
       _fail(e);
     }
@@ -285,6 +387,9 @@ class TrailController extends Notifier<TrailState> {
       final points = trail == null
           ? const <TrailPoint>[]
           : await _platform.getPoints(trail.id);
+      final landmarks = trail == null
+          ? const <Landmark>[]
+          : await _platform.getLandmarks(trail.id);
       if (!ref.mounted) return;
 
       if (trail == null) {
@@ -298,16 +403,18 @@ class TrailController extends Notifier<TrailState> {
         }
         return;
       }
-      _applySnapshot(trail, points, device: device);
+      _applySnapshot(trail, points, landmarks, device: device);
     } on TrackingException catch (e) {
       _fail(e);
     }
   }
 
-  /// Replaces the state with [trail] and its accepted [points].
+  /// Replaces the state with [trail], its accepted [points] and its
+  /// [landmarks].
   void _applySnapshot(
     Trail trail,
-    List<TrailPoint> points, {
+    List<TrailPoint> points,
+    List<Landmark> landmarks, {
     DeviceStatus? device,
   }) {
     final outbound = <TrailPoint>[];
@@ -360,8 +467,11 @@ class TrailController extends Notifier<TrailState> {
       returnPath: back,
       currentFix: currentFix,
       latestFix: sameTrail ? previous.latestFix : null,
+      latestFixAt: sameTrail ? previous.latestFixAt : null,
       locationAvailable: !sameTrail || previous.locationAvailable,
       progress: progress,
+      landmarks: landmarks,
+      landmarksOnRoute: _placeOnRoute(landmarks),
       device: device ?? previous.device,
       message: previous.message,
     );
@@ -420,6 +530,7 @@ class TrailController extends Notifier<TrailState> {
       returnPath: back,
       currentFix: reliable ? point : null,
       latestFix: point,
+      latestFixAt: DateTime.now(),
       // Android keeps sending estimated, ever-less-accurate fixes after it
       // loses GPS, so only a usable fix proves the signal is back.
       locationAvailable: reliable ? true : null,

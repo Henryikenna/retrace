@@ -71,4 +71,81 @@ void main() {
     // Dispose the tree so the elapsed-time ticker stops.
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('adds, shows and deletes a landmark', (tester) async {
+    final platform = FakeTrackingPlatform();
+    addTearDown(platform.close);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [trackingPlatformProvider.overrideWithValue(platform)],
+        child: const RetraceApp(),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    final start = filledButton('Start trail');
+    await tester.ensureVisible(start);
+    await tester.tap(start);
+    await tester.pump();
+    await tester.pump();
+
+    final addButton = find.ancestor(
+      of: find.text('Add landmark'),
+      matching: find.byWidgetPredicate((widget) => widget is OutlinedButton),
+    );
+    // No position yet.
+    expect(tester.widget<OutlinedButton>(addButton).onPressed, isNull);
+
+    // Weak GPS: allowed, with a warning.
+    platform.emitFix(
+      offset(),
+      accuracy: 60,
+      accepted: false,
+      rejectReason: RejectReason.lowAccuracy,
+    );
+    await tester.pump();
+    await tester.ensureVisible(addButton);
+    await tester.tap(addButton);
+    await tester.pumpAndSettle();
+    expect(find.text('Note (optional)'), findsOneWidget);
+    expect(
+      find.text('GPS is weak, so this pin may be up to 60 m off.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(platform.calls, isNot(contains('addLandmark')));
+
+    // Good GPS.
+    platform.emitFix(offset(north: 10), accuracy: 6);
+    await tester.pump();
+    await tester.tap(addButton);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('GPS is weak'), findsNothing);
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Blue gate',
+    );
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(platform.calls, contains('addLandmark'));
+    expect(find.text('Landmark added.'), findsOneWidget);
+    // The pin's label on the map.
+    expect(find.text('Blue gate'), findsOneWidget);
+
+    await tester.tap(find.text('Blue gate'));
+    await tester.pumpAndSettle();
+    expect(find.text('Added at 12:10 PM.'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(platform.calls, contains('deleteLandmark'));
+    expect(find.text('Blue gate'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+  });
 }

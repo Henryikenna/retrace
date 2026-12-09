@@ -295,4 +295,151 @@ void main() {
     expect(read().phase, TrailPhase.recording);
     expect(read().outbound, hasLength(2));
   });
+
+  group('landmarks', () {
+    TrailPoint? landmarkFix({Duration after = Duration.zero}) =>
+        read().landmarkFixAt(DateTime.now().add(after));
+
+    test('are added at the latest fix, even a rough one', () async {
+      await settle();
+      await controller().startTrail('Gate');
+      platform.emitFix(offset(), accuracy: 8);
+      final fix = landmarkFix()!;
+      expect(fix.sequence, 1);
+
+      await controller().addLandmark(fix, '  Blue gate  ');
+      var state = read();
+      expect(platform.calls, contains('addLandmark'));
+      expect(state.busy, isFalse);
+      expect(state.message?.text, 'Landmark added.');
+      expect(state.landmarks, hasLength(1));
+      expect(state.landmarks.single.label, 'Blue gate');
+      expect(state.landmarks.single.position, offset());
+      expect(state.landmarks.single.isRough, isFalse);
+
+      // Under a roof: too inaccurate to record, but still a rough position.
+      platform.emitFix(
+        offset(north: 30),
+        accuracy: 60,
+        accepted: false,
+        rejectReason: RejectReason.lowAccuracy,
+      );
+      final rough = landmarkFix()!;
+      expect(rough.sequence, 2);
+      await controller().addLandmark(rough, '');
+      state = read();
+      expect(state.landmarks, hasLength(2));
+      expect(state.landmarks.last.label, 'Landmark 2');
+      expect(state.landmarks.last.isRough, isTrue);
+      expect(state.landmarks.last.accuracy, 60);
+    });
+
+    test('need a recent usable fix while recording', () async {
+      await settle();
+      await controller().startTrail('Gate');
+      expect(landmarkFix(), isNull);
+
+      platform.emitFix(offset(), accuracy: 8);
+      expect(landmarkFix(), isNotNull);
+      // No fix for over 30 seconds: the position may be out of date.
+      expect(landmarkFix(after: const Duration(seconds: 31)), isNull);
+
+      platform.emitFix(
+        offset(north: 400),
+        accepted: false,
+        rejectReason: RejectReason.jump,
+      );
+      expect(landmarkFix(), isNull);
+
+      platform.emitFix(offset(north: 10), accuracy: 8);
+      expect(landmarkFix(), isNotNull);
+      await controller().pause();
+      expect(landmarkFix(), isNull);
+    });
+
+    test('are not placed at a fix from before a reload', () async {
+      await settle();
+      await controller().startTrail('Gate');
+      platform.emitFix(offset());
+      platform.recordSilently(offset(north: 10));
+      await controller().refresh();
+      expect(read().trail!.lastSequence, 2);
+      expect(landmarkFix(), isNull);
+
+      platform.emitFix(offset(north: 20));
+      expect(landmarkFix()!.sequence, 3);
+    });
+
+    test('can be deleted', () async {
+      await settle();
+      await controller().startTrail('Gate');
+      platform.emitFix(offset());
+      await controller().addLandmark(landmarkFix()!, 'Blue gate');
+      final id = read().landmarks.single.id;
+
+      await controller().deleteLandmark(id);
+      expect(platform.calls, contains('deleteLandmark'));
+      expect(read().landmarks, isEmpty);
+      expect(read().message?.text, 'Landmark deleted.');
+    });
+
+    test('are loaded with an active trail', () async {
+      await settle();
+      expect(read().phase, TrailPhase.idle);
+      // The engine has a trail with a landmark, e.g. after an app restart.
+      platform.seedActiveTrail(points: [offset(), offset(north: 20)]);
+      await platform.addLandmark(
+        'seeded',
+        note: 'Blue gate',
+        position: offset(north: 20),
+      );
+      await controller().refresh();
+      expect(read().phase, TrailPhase.recording);
+      expect(read().landmarks.single.label, 'Blue gate');
+    });
+
+    test('are pointed out on the way back', () async {
+      await settle();
+      await controller().startTrail('Gate');
+      for (var m = 0; m <= 80; m += 10) {
+        platform.emitFix(offset(north: m.toDouble()));
+      }
+      await controller().addLandmark(landmarkFix()!, 'Blue gate');
+      platform.emitFix(offset(north: 90));
+      platform.emitFix(offset(north: 100));
+      expect(read().upcomingLandmark, isNull); // Not returning yet.
+
+      await controller().turnBack();
+      var state = read();
+      expect(state.landmarksOnRoute, hasLength(1));
+      expect(state.upcomingLandmark!.landmark.label, 'Blue gate');
+      expect(state.upcomingLandmark!.aheadMeters, closeTo(20, 0.1));
+
+      platform.emitFix(offset(north: 50));
+      expect(read().upcomingLandmark, isNull); // Passed it.
+
+      // A landmark added on the way back is where the user is.
+      platform.emitFix(offset(north: 40));
+      await controller().addLandmark(landmarkFix()!, 'Pharmacy');
+      state = read();
+      expect(state.landmarksOnRoute, hasLength(2));
+      expect(state.upcomingLandmark!.landmark.label, 'Pharmacy');
+      expect(state.upcomingLandmark!.isHere, isTrue);
+
+      platform.emitFix(offset(north: 5));
+      expect(read().progress!.arrived, isTrue);
+      expect(read().upcomingLandmark, isNull);
+    });
+
+    test('are kept on the summary of an ended trail', () async {
+      await settle();
+      await controller().startTrail('Gate');
+      platform.emitFix(offset());
+      await controller().addLandmark(landmarkFix()!, 'Blue gate');
+      await controller().endTrail();
+      expect(read().phase, TrailPhase.completed);
+      expect(read().landmarks.single.label, 'Blue gate');
+      expect(landmarkFix(), isNull);
+    });
+  });
 }

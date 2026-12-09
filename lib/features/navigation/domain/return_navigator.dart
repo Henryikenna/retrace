@@ -42,6 +42,7 @@ class ReturnNavigatorConfig {
 class ReturnProgress {
   const ReturnProgress({
     required this.position,
+    required this.alongMeters,
     required this.remainingMeters,
     required this.distanceFromTrailMeters,
     required this.distanceToStartMeters,
@@ -54,6 +55,10 @@ class ReturnProgress {
   });
 
   final GeoPoint position;
+
+  /// How far along the route back the user is, measured from where they
+  /// turned back. While off the trail, where they left it.
+  final double alongMeters;
 
   /// Distance to the starting point along the recorded trail (plus the
   /// distance back to the trail when away from it).
@@ -127,6 +132,7 @@ class ReturnNavigator {
     if (route.length == 1) {
       return ReturnProgress(
         position: position,
+        alongMeters: 0,
         remainingMeters: distanceToStart,
         distanceFromTrailMeters: distanceToStart,
         distanceToStartMeters: distanceToStart,
@@ -140,30 +146,14 @@ class ReturnNavigator {
     }
 
     // Nearest segment, searching from slightly behind the committed progress.
-    // Near-ties go to the later segment: where the trail crosses or doubles
-    // back on itself, that skips the loop.
-    final lastSegment = route.length - 2;
-    final firstSearched = math.max(
-      0,
-      _committedSegment - config.backtrackSegments,
+    final (
+      index: bestIndex,
+      projection: best,
+      nearestDistance: nearestDistance,
+    ) = _nearestSegment(
+      position,
+      math.max(0, _committedSegment - config.backtrackSegments),
     );
-    final projections = [
-      for (var i = firstSearched; i <= lastSegment; i++)
-        projectOntoSegment(position, route[i], route[i + 1]),
-    ];
-    final nearestDistance = projections
-        .map((p) => p.distanceMeters)
-        .reduce(math.min);
-    var bestOffset = 0;
-    for (var k = projections.length - 1; k >= 0; k--) {
-      if (projections[k].distanceMeters <=
-          nearestDistance + config.tieToleranceMeters) {
-        bestOffset = k;
-        break;
-      }
-    }
-    final bestIndex = firstSearched + bestOffset;
-    final best = projections[bestOffset];
 
     final isFar = nearestDistance > config.offTrailMeters + allowance;
     _farCount = isFar ? _farCount + 1 : 0;
@@ -207,6 +197,7 @@ class ReturnNavigator {
 
     return ReturnProgress(
       position: position,
+      alongMeters: alongPosition,
       remainingMeters:
           remainingAlong + (isFar ? projection.distanceMeters : 0),
       distanceFromTrailMeters: nearestDistance,
@@ -221,6 +212,43 @@ class ReturnNavigator {
           : totalMeters == 0
           ? 0
           : (1 - remainingAlong / totalMeters).clamp(0.0, 1.0),
+    );
+  }
+
+  /// Distance along [route] from its first point (where the user turned back)
+  /// to the point of the trail nearest [point], such as a landmark. Near-ties
+  /// are resolved the same way as in [update].
+  double alongMeters(GeoPoint point) {
+    if (route.length == 1) return 0;
+    final (:index, :projection, nearestDistance: _) = _nearestSegment(point, 0);
+    return _cumulative[index] + distanceMeters(route[index], projection.point);
+  }
+
+  /// The segment nearest [position], from [firstSearched] to the end of the
+  /// route. Near-ties go to the later segment: where the trail crosses or
+  /// doubles back on itself, that skips the loop.
+  ({int index, SegmentProjection projection, double nearestDistance})
+  _nearestSegment(GeoPoint position, int firstSearched) {
+    final lastSegment = route.length - 2;
+    final projections = [
+      for (var i = firstSearched; i <= lastSegment; i++)
+        projectOntoSegment(position, route[i], route[i + 1]),
+    ];
+    final nearestDistance = projections
+        .map((p) => p.distanceMeters)
+        .reduce(math.min);
+    var bestOffset = 0;
+    for (var k = projections.length - 1; k >= 0; k--) {
+      if (projections[k].distanceMeters <=
+          nearestDistance + config.tieToleranceMeters) {
+        bestOffset = k;
+        break;
+      }
+    }
+    return (
+      index: firstSearched + bestOffset,
+      projection: projections[bestOffset],
+      nearestDistance: nearestDistance,
     );
   }
 }

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/location/tracking_models.dart';
 import '../../../core/maps/trail_map.dart';
 import '../../../core/utils/formatters.dart';
+import '../../landmarks/presentation/landmark_widgets.dart';
 import '../application/trail_controller.dart';
 import 'widgets/common.dart';
 
@@ -24,6 +25,7 @@ class ReturnView extends ConsumerWidget {
     final busy = state.busy;
     final arrived = progress?.arrived ?? false;
     final paused = trail.status == TrailStatus.paused;
+    final upcoming = state.upcomingLandmark;
 
     Future<void> end() async {
       if (arrived || await confirmEndTrail(context)) controller.endTrail();
@@ -38,6 +40,7 @@ class ReturnView extends ConsumerWidget {
         currentAccuracy: state.displayFix?.accuracy,
         currentIsApproximate: state.displayFixIsApproximate,
         target: arrived ? null : progress?.target,
+        landmarks: mapLandmarks(context, ref, state, canDelete: true),
         emphasiseTrail: true,
       ),
       panel: Column(
@@ -122,6 +125,10 @@ class ReturnView extends ConsumerWidget {
                   ),
                 ],
               ),
+              if (upcoming != null) ...[
+                const SizedBox(height: 8),
+                UpcomingLandmarkRow(upcoming: upcoming),
+              ],
             ],
           ],
           const SizedBox(height: 16),
@@ -130,6 +137,8 @@ class ReturnView extends ConsumerWidget {
             icon: Icons.flag,
             onPressed: busy ? null : end,
           ),
+          const SizedBox(height: 8),
+          AddLandmarkButton(state: state),
           const SizedBox(height: 8),
           TextButton(
             onPressed: busy ? null : controller.keepExploring,
