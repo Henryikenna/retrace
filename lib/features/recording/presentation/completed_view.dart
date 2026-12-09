@@ -26,7 +26,12 @@ class CompletedView extends ConsumerWidget {
         trail: [for (final point in state.outbound) point.position],
         returnPath: [for (final point in state.returnPath) point.position],
         start: trail.startPoint,
-        landmarks: mapLandmarks(context, ref, state, canDelete: false),
+        landmarks: mapLandmarks(
+          context,
+          ref,
+          state.landmarks,
+          canDelete: false,
+        ),
         showWholeTrail: true,
       ),
       panel: Column(

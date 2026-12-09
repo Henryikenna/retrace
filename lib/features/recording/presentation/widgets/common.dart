@@ -278,6 +278,13 @@ class PrimaryButton extends StatelessWidget {
   );
 }
 
+/// "14:32" or "2:32 PM", following the phone's 24-hour setting.
+String formatClockTime(BuildContext context, DateTime time) =>
+    MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(time),
+      alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+    );
+
 Future<bool> confirmEndTrail(BuildContext context) async {
   final result = await showDialog<bool>(
     context: context,

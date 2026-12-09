@@ -32,7 +32,11 @@ class FakeTrackingPlatform implements TrackingPlatform {
   /// What [requestPermissions] returns; defaults to [device].
   DeviceStatus? afterPermissionRequest;
 
+  /// The trail recording happens on: the latest one started.
   _FakeTrail? _trail;
+
+  /// Every trail, including ended ones.
+  final _trails = <_FakeTrail>[];
   int _nextId = 1;
 
   String? get trailId => _trail?.id;
@@ -43,9 +47,49 @@ class FakeTrackingPlatform implements TrackingPlatform {
     TrailStatus status = TrailStatus.recording,
   }) {
     _trail = _FakeTrail('seeded', 'Seeded', status);
+    _trails.add(_trail!);
     for (final point in points) {
       _record(point, accuracy: 5, accepted: true, rejectReason: null);
     }
+  }
+
+  /// Seeds an ended trail for the history, without touching the active one.
+  /// The first [returnPoints] are walked back after the [outbound] ones.
+  String seedCompletedTrail({
+    required String name,
+    required DateTime startedAt,
+    List<GeoPoint> outbound = const [],
+    List<GeoPoint> returnPoints = const [],
+    List<({GeoPoint position, String? note})> landmarks = const [],
+  }) {
+    final active = _trail;
+    final trail = _FakeTrail('t${_nextId++}', name, TrailStatus.completed)
+      ..startedAt = startedAt;
+    _trails.add(trail);
+    _trail = trail;
+    for (final point in outbound) {
+      _record(point, accuracy: 5, accepted: true, rejectReason: null);
+    }
+    if (returnPoints.isNotEmpty) trail.returnFromSequence = trail.points.length;
+    for (final point in returnPoints) {
+      _record(point, accuracy: 5, accepted: true, rejectReason: null);
+    }
+    for (final (index, landmark) in landmarks.indexed) {
+      trail.landmarks.add(
+        Landmark(
+          id: 'l${_nextId++}',
+          trailId: trail.id,
+          number: index + 1,
+          note: landmark.note,
+          latitude: landmark.position.latitude,
+          longitude: landmark.position.longitude,
+          accuracy: 5,
+          createdAt: startedAt.add(const Duration(minutes: 5)),
+        ),
+      );
+    }
+    _trail = active;
+    return trail.id;
   }
 
   /// Records a fix and pushes it to listeners, like the native service.
@@ -114,15 +158,15 @@ class FakeTrackingPlatform implements TrackingPlatform {
     id: trail.id,
     name: trail.name,
     status: trail.status,
-    startedAt: DateTime(2026, 12, 8, 12),
+    startedAt: trail.startedAt,
     endedAt: trail.status == TrailStatus.completed
-        ? DateTime(2026, 12, 8, 12, 30)
+        ? trail.startedAt.add(const Duration(minutes: 30))
         : null,
     startPoint: trail.start,
     distanceMeters: trail.distance,
     returnStartedAt: trail.returnFromSequence == null
         ? null
-        : DateTime(2026, 12, 8, 12, 15),
+        : trail.startedAt.add(const Duration(minutes: 15)),
     returnFromSequence: trail.returnFromSequence,
     acceptedPointCount: trail.points.where((p) => p.accepted).length,
     rejectedPointCount: trail.points.where((p) => !p.accepted).length,
@@ -135,6 +179,14 @@ class FakeTrackingPlatform implements TrackingPlatform {
       throw const TrackingException('trail_not_found', 'Not found');
     }
     return trail;
+  }
+
+  /// Any trail, active or ended, for reads.
+  _FakeTrail _find(String trailId) {
+    for (final trail in _trails) {
+      if (trail.id == trailId) return trail;
+    }
+    throw const TrackingException('trail_not_found', 'Not found');
   }
 
   @override
@@ -168,8 +220,9 @@ class FakeTrackingPlatform implements TrackingPlatform {
 
   @override
   Future<Trail?> getTrail(String trailId) async {
-    final trail = _trail;
-    return trail == null || trail.id != trailId ? null : _snapshot(trail);
+    calls.add('getTrail');
+    final trail = _trails.where((t) => t.id == trailId).firstOrNull;
+    return trail == null ? null : _snapshot(trail);
   }
 
   @override
@@ -178,7 +231,7 @@ class FakeTrackingPlatform implements TrackingPlatform {
     bool acceptedOnly = true,
   }) async {
     calls.add('getPoints');
-    final trail = _require(trailId);
+    final trail = _find(trailId);
     return [
       for (final point in trail.points)
         if (!acceptedOnly || point.accepted) point,
@@ -198,6 +251,7 @@ class FakeTrackingPlatform implements TrackingPlatform {
       TrailStatus.recording,
     );
     _trail = trail;
+    _trails.add(trail);
     return _snapshot(trail);
   }
 
@@ -240,9 +294,40 @@ class FakeTrackingPlatform implements TrackingPlatform {
   }
 
   @override
+  Future<List<TrailSummary>> listCompletedTrails() async {
+    calls.add('listCompletedTrails');
+    final completed = [
+      for (final trail in _trails)
+        if (trail.status == TrailStatus.completed) trail,
+    ]..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    return [
+      for (final trail in completed)
+        TrailSummary(
+          trail: _snapshot(trail),
+          landmarkCount: trail.landmarks.length,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> deleteTrail(String trailId) async {
+    calls.add('deleteTrail');
+    final trail = _trails.where((t) => t.id == trailId).firstOrNull;
+    if (trail == null) return;
+    if (trail.status != TrailStatus.completed) {
+      throw const TrackingException(
+        'trail_active',
+        'End this trail before deleting it.',
+      );
+    }
+    _trails.remove(trail);
+    if (identical(_trail, trail)) _trail = null;
+  }
+
+  @override
   Future<List<Landmark>> getLandmarks(String trailId) async {
     calls.add('getLandmarks');
-    return List.of(_require(trailId).landmarks);
+    return List.of(_find(trailId).landmarks);
   }
 
   @override
@@ -290,6 +375,7 @@ class _FakeTrail {
   final String id;
   final String name;
   TrailStatus status;
+  DateTime startedAt = DateTime(2026, 12, 8, 12);
   GeoPoint? start;
   double distance = 0;
   int? returnFromSequence;

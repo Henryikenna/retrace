@@ -30,7 +30,7 @@ class ActiveTrailView extends ConsumerWidget {
         current: state.displayFix?.position,
         currentAccuracy: state.displayFix?.accuracy,
         currentIsApproximate: state.displayFixIsApproximate,
-        landmarks: mapLandmarks(context, ref, state, canDelete: true),
+        landmarks: mapLandmarks(context, ref, state.landmarks, canDelete: true),
       ),
       panel: Column(
         mainAxisSize: MainAxisSize.min,

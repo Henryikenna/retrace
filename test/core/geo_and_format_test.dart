@@ -81,6 +81,13 @@ void main() {
       expect(formatDuration(const Duration(seconds: -3)), '0:00');
     });
 
+    test('formatDay', () {
+      final now = DateTime(2026, 12, 9, 15);
+      expect(formatDay(DateTime(2026, 12, 9, 10, 56), now: now), 'Wed 9 Dec');
+      expect(formatDay(DateTime(2026, 1, 4), now: now), 'Sun 4 Jan');
+      expect(formatDay(DateTime(2025, 12, 31), now: now), 'Wed 31 Dec 2025');
+    });
+
     test('compassDirection', () {
       expect(compassDirection(0), 'N');
       expect(compassDirection(22), 'N');

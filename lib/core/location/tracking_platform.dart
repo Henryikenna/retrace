@@ -44,6 +44,13 @@ abstract class TrackingPlatform {
   /// Restarts recording if the app was killed while a trail was recording.
   Future<Trail> ensureTracking(String trailId);
 
+  /// Ended trails, newest first.
+  Future<List<TrailSummary>> listCompletedTrails();
+
+  /// Deletes an ended trail with its points and landmarks. Fails for a trail
+  /// that is still active; does nothing if it is already gone.
+  Future<void> deleteTrail(String trailId);
+
   /// The trail's landmarks, in the order they were added.
   Future<List<Landmark>> getLandmarks(String trailId);
 
@@ -143,6 +150,19 @@ class MethodChannelTrackingPlatform implements TrackingPlatform {
   @override
   Future<Trail> ensureTracking(String trailId) =>
       _trailCall('ensureTracking', {'trailId': trailId});
+
+  @override
+  Future<List<TrailSummary>> listCompletedTrails() async {
+    final list = await _invoke<List<Object?>>('listCompletedTrails');
+    return [
+      for (final item in list ?? const <Object?>[])
+        TrailSummary.fromMap(item! as Map<Object?, Object?>),
+    ];
+  }
+
+  @override
+  Future<void> deleteTrail(String trailId) =>
+      _invoke<void>('deleteTrail', {'trailId': trailId});
 
   @override
   Future<List<Landmark>> getLandmarks(String trailId) async {

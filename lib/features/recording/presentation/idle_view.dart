@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/location/tracking_models.dart';
+import '../../trail_history/presentation/saved_trails_page.dart';
 import '../application/trail_controller.dart';
 import 'widgets/common.dart';
 
@@ -96,6 +97,17 @@ class _IdleViewState extends ConsumerState<IdleView> {
             label: 'Start trail',
             icon: Icons.play_arrow,
             onPressed: busy ? null : _start,
+          ),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const SavedTrailsPage()),
+            ),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(52),
+            ),
+            icon: const Icon(Icons.history),
+            label: const Text('Saved trails'),
           ),
         ],
       ),

@@ -16,6 +16,29 @@ String formatDuration(Duration duration) {
   return '$hours:${minutes.toString().padLeft(2, '0')}:$ss';
 }
 
+const _weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const _months = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// "Tue 9 Dec", or "Tue 9 Dec 2025" when [date] isn't in [now]'s year.
+String formatDay(DateTime date, {required DateTime now}) {
+  final day =
+      '${_weekdays[date.weekday - 1]} ${date.day} ${_months[date.month - 1]}';
+  return date.year == now.year ? day : '$day ${date.year}';
+}
+
 const _compassPoints = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 /// The nearest of the eight compass points for [bearingDegrees].

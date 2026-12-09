@@ -6,17 +6,18 @@ import '../../../core/location/tracking_models.dart';
 import '../../../core/maps/trail_map.dart';
 import '../../../core/utils/formatters.dart';
 import '../../recording/application/trail_controller.dart';
+import '../../recording/presentation/widgets/common.dart';
 import '../domain/upcoming_landmark.dart';
 
-/// The trail's landmarks as map pins. Tapping one shows its details, with
-/// a delete option when [canDelete].
+/// [landmarks] as map pins. Tapping one shows its details, with a delete
+/// option when [canDelete] (only for the active trail).
 List<TrailMapLandmark> mapLandmarks(
   BuildContext context,
   WidgetRef ref,
-  TrailState state, {
+  List<Landmark> landmarks, {
   required bool canDelete,
 }) => [
-  for (final landmark in state.landmarks)
+  for (final landmark in landmarks)
     TrailMapLandmark(
       position: landmark.position,
       label: landmark.label,
@@ -31,10 +32,7 @@ Future<void> _showDetails(
   Landmark landmark, {
   required bool canDelete,
 }) async {
-  final localizations = MaterialLocalizations.of(context);
-  final time = localizations.formatTimeOfDay(
-    TimeOfDay.fromDateTime(landmark.createdAt),
-  );
+  final time = formatClockTime(context, landmark.createdAt);
   final accuracy = landmark.accuracy;
   final delete = await showDialog<bool>(
     context: context,

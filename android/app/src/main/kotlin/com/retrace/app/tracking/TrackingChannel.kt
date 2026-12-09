@@ -140,6 +140,18 @@ class TrackingChannel(
                 val trailId = call.trailId()
                 background(result) { ensureTracking(trailId) }
             }
+            "listCompletedTrails" -> background(result) {
+                database.completedTrailIds().mapNotNull { id ->
+                    database.trailSnapshot(id)?.plus("landmarkCount" to database.landmarkCount(id))
+                }
+            }
+            "deleteTrail" -> {
+                val trailId = call.trailId()
+                background(result) {
+                    deleteCompletedTrail(trailId)
+                    null
+                }
+            }
             "getLandmarks" -> {
                 val trailId = call.trailId()
                 background(result) { database.getLandmarks(trailId).map { it.toMap() } }
@@ -236,6 +248,15 @@ class TrackingChannel(
             }
         }
         return snapshot(trailId)
+    }
+
+    /** Only ended trails can be deleted. Deleting one that is already gone does nothing. */
+    private fun deleteCompletedTrail(trailId: String) {
+        val trail = database.getTrail(trailId) ?: return
+        if (trail.status != TrailDatabase.STATUS_COMPLETED) {
+            throw TrackingException("trail_active", "End this trail before deleting it.")
+        }
+        database.deleteTrail(trailId)
     }
 
     /** The position comes from Flutter: the fix the user saw when they tapped. */

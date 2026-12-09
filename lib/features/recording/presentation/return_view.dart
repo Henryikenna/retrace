@@ -40,7 +40,7 @@ class ReturnView extends ConsumerWidget {
         currentAccuracy: state.displayFix?.accuracy,
         currentIsApproximate: state.displayFixIsApproximate,
         target: arrived ? null : progress?.target,
-        landmarks: mapLandmarks(context, ref, state, canDelete: true),
+        landmarks: mapLandmarks(context, ref, state.landmarks, canDelete: true),
         emphasiseTrail: true,
       ),
       panel: Column(

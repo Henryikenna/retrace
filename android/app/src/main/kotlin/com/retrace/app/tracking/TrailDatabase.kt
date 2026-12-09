@@ -171,9 +171,27 @@ class TrailDatabase private constructor(context: Context) :
         writableDatabase.insertOrThrow("trails", null, values)
     }
 
+    /** Deletes the trail; its points and landmarks go with it (ON DELETE CASCADE). */
     fun deleteTrail(id: String) {
         writableDatabase.delete("trails", "id = ?", arrayOf(id))
     }
+
+    /** Ended trails, newest first. */
+    fun completedTrailIds(): List<String> =
+        readableDatabase.query(
+            "trails", arrayOf("id"), "status = ?", arrayOf(STATUS_COMPLETED),
+            null, null, "started_at DESC",
+        ).use { cursor ->
+            val ids = ArrayList<String>(cursor.count)
+            while (cursor.moveToNext()) ids.add(cursor.getString(0))
+            ids
+        }
+
+    fun landmarkCount(trailId: String): Int =
+        readableDatabase.rawQuery(
+            "SELECT COUNT(*) FROM landmarks WHERE trail_id = ?",
+            arrayOf(trailId),
+        ).use { cursor -> if (cursor.moveToFirst()) cursor.getInt(0) else 0 }
 
     fun getTrail(id: String): TrailRow? =
         readableDatabase.query(

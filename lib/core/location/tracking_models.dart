@@ -152,6 +152,19 @@ class Trail {
       value == null ? null : DateTime.fromMillisecondsSinceEpoch(value as int);
 }
 
+/// An ended trail, as listed in the trail history.
+class TrailSummary {
+  const TrailSummary({required this.trail, required this.landmarkCount});
+
+  factory TrailSummary.fromMap(Map<Object?, Object?> map) => TrailSummary(
+    trail: Trail.fromMap(map),
+    landmarkCount: map['landmarkCount']! as int,
+  );
+
+  final Trail trail;
+  final int landmarkCount;
+}
+
 /// Longest landmark note the app lets the user type, so it fits on the map.
 const landmarkNoteMaxLength = 40;
 
