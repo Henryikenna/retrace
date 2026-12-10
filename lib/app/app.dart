@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../features/recording/presentation/trail_screen.dart';
+import '../features/onboarding/presentation/onboarding_gate.dart';
 
 class RetraceApp extends StatelessWidget {
   const RetraceApp({super.key});
@@ -19,7 +19,7 @@ class RetraceApp extends StatelessWidget {
           brightness: Brightness.dark,
         ),
       ),
-      home: const TrailScreen(),
+      home: const OnboardingGate(),
     );
   }
 }

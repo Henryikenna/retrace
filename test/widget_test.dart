@@ -3,8 +3,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:retrace/app/app.dart';
 import 'package:retrace/core/location/tracking_models.dart';
+import 'package:retrace/features/onboarding/data/onboarding_store.dart';
 import 'package:retrace/features/recording/application/trail_controller.dart';
 
+import 'support/fake_onboarding_store.dart';
 import 'support/fake_tracking_platform.dart';
 
 /// The filled button labelled [label]. `FilledButton.icon` builds a private
@@ -21,7 +23,12 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [trackingPlatformProvider.overrideWithValue(platform)],
+        overrides: [
+          trackingPlatformProvider.overrideWithValue(platform),
+          onboardingStoreProvider.overrideWithValue(
+            FakeOnboardingStore(completed: true),
+          ),
+        ],
         child: const RetraceApp(),
       ),
     );
@@ -78,7 +85,12 @@ void main() {
 
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [trackingPlatformProvider.overrideWithValue(platform)],
+        overrides: [
+          trackingPlatformProvider.overrideWithValue(platform),
+          onboardingStoreProvider.overrideWithValue(
+            FakeOnboardingStore(completed: true),
+          ),
+        ],
         child: const RetraceApp(),
       ),
     );

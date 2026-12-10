@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Launcher icon glyph: a trail that goes out, turns and comes back to its
+     start. Also used as the themed (monochrome) icon. The legacy PNGs in the
+     mipmap folders and store/icon-512.png draw the same shapes. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M40,72 L40,44 A14,14 0 0,1 68,44 L68,64"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="8"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M59,62 L77,62 L68,76 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M33,72 A7,7 0 1,0 47,72 A7,7 0 1,0 33,72 Z" />
+</vector>

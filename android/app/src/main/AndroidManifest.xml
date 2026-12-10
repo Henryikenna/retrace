@@ -11,10 +11,18 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Trails stay on this phone only, as onboarding and the privacy policy
+         promise: no Google backup and no copying to a new phone.
+         allowBackup covers Android 11 and lower and cloud backup on 12+;
+         dataExtractionRules also blocks device-to-device transfer on 12+;
+         fullBackupContent repeats the exclusions for Android 11 and lower. -->
     <application
         android:label="Retrace"
         android:name="${applicationName}"
-        android:icon="@mipmap/ic_launcher">
+        android:icon="@mipmap/ic_launcher"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"

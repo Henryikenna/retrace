@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/location/tracking_models.dart';
+import '../../onboarding/presentation/onboarding_flow.dart';
 import '../../trail_history/presentation/saved_trails_page.dart';
 import '../application/trail_controller.dart';
 import 'widgets/common.dart';
@@ -28,6 +29,20 @@ class _IdleViewState extends ConsumerState<IdleView> {
   void _start() {
     FocusScope.of(context).unfocus();
     ref.read(trailControllerProvider.notifier).startTrail(_nameController.text);
+  }
+
+  /// Onboarding again. Location access may have changed by the end of it.
+  void _showHowItWorks() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (routeContext) => OnboardingFlow(
+          onFinished: () {
+            Navigator.of(routeContext).pop();
+            if (mounted) ref.read(trailControllerProvider.notifier).refresh();
+          },
+        ),
+      ),
+    );
   }
 
   @override
@@ -108,6 +123,11 @@ class _IdleViewState extends ConsumerState<IdleView> {
             ),
             icon: const Icon(Icons.history),
             label: const Text('Saved trails'),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _showHowItWorks,
+            child: const Text('How Retrace works'),
           ),
         ],
       ),
